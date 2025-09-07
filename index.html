@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pascal’s Law — AR‑ready Simulator (Single HTML)</title>
+  <style>
+    :root {
+      --bg: #0f172a;          /* slate-900 */
+      --panel: #111827ee;     /* gray-900 alpha */
+      --card: #1f2937;        /* gray-800 */
+      --muted: #94a3b8;       /* slate-400 */
+      --accent: #60a5fa;      /* blue-400 */
+      --accent-2: #a78bfa;    /* violet-400 */
+      --ok: #34d399;          /* emerald-400 */
+      --warn: #f59e0b;        /* amber-500 */
+      --err: #f87171;         /* red-400 */
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "TH Sarabun New", "TH SarabunPSK", Noto Sans Thai, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 75% 30%, #111827, #0b1022 60%, #050814 100%);
+      color: #e5e7eb;
+      overflow: hidden;
+    }
+    #app { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 380px; }
+    #c { width: 100%; height: 100%; display: block; background: transparent; }
+
+    /* 2D fallback surface */
+    #s2d { width: 100%; height: 100%; display: none; background: transparent; }
+
+    #panel {
+      backdrop-filter: blur(8px);
+      background: linear-gradient(180deg, #0b1222cc, #0b1222aa 60%, #0b122266);
+      border-left: 1px solid #1f2937;
+      padding: 16px 16px 20px;
+      overflow: auto;
+    }
+
+    .title { font-size: 18px; font-weight: 700; letter-spacing: .2px; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+
+    .card { background: var(--card); border: 1px solid #334155; border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; box-shadow: 0 4px 14px #0005; }
+    .row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 8px 0; }
+    .row label { font-size: 13px; color: #cbd5e1; }
+    .row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .row output { min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; color: #e5e7eb; }
+
+    .eq { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #c7d2fe; background: #111827; border: 1px dashed #374151; border-radius: 10px; padding: 8px; margin-top: 8px; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; }
+
+    .btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid #384152; background: linear-gradient(180deg, #15223a, #0f1a30); color: #e5e7eb; font-weight: 600; cursor: pointer; transition: transform .06s ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn.secondary { background: linear-gradient(180deg, #1f2937, #111827); }
+
+    details { margin: 8px 0; }
+    details > summary { cursor: pointer; color: #cbd5e1; font-weight: 600; }
+
+    .small { font-size: 11px; color: var(--muted); }
+    hr { border: none; border-top: 1px solid #334155; margin: 10px 0; }
+
+    @media (max-width: 920px) {
+      #app { grid-template-columns: 1fr; }
+      #panel { position: fixed; inset: auto 0 0 0; max-height: 56%; border-left: none; border-top: 1px solid #1f2937; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <!-- 2D fallback (used when 3D modules are blocked in preview) -->
+  <svg id="s2d" viewBox="0 0 900 600" preserveAspectRatio="xMidYMid meet"></svg>
+  <aside id="panel">
+    <h1 class="title">กฎของพาสคัล — ซิมแบบ 3D (พร้อมส่งออก GLB)</h1>
+    <p class="subtitle">ปรับ <b>F1</b>, <b>A1</b>, <b>A2</b> → คำนวณ <b>F2</b> และแสดงการขยับลูกสูบแบบเรียลไทม์ · หน่วย: F (N), A (cm²), ระยะ (cm)
+      <span class="badge">1 หน่วย 3D = 1 cm</span>
+    </p>
+
+    <section class="card" id="controls">
+      <div class="row">
+        <label for="f1">แรงกดฝั่งเล็ก F1</label>
+        <input type="range" id="f1" min="0" max="200" step="1" value="40" />
+        <output id="f1o">40 N</output>
+      </div>
+      <div class="row">
+        <label for="a1">พื้นที่ลูกสูบเล็ก A1</label>
+        <input type="range" id="a1" min="2" max="20" step="0.1" value="6" />
+        <output id="a1o">6.0 cm²</output>
+      </div>
+      <div class="row">
+        <label for="a2">พื้นที่ลูกสูบใหญ่ A2</label>
+        <input type="range" id="a2" min="10" max="120" step="0.5" value="60" />
+        <output id="a2o">60.0 cm²</output>
+      </div>
+
+      <details>
+        <summary>ตัวเลือกขั้นสูง (สมมติฐานแปลงแรงเป็นระยะ)</summary>
+        <div class="row">
+          <label for="k">ค่าความแข็งเชิงเสมือนของระบบ k</label>
+          <input type="range" id="k" min="10" max="500" step="1" value="100" />
+          <output id="ko">100 N/cm</output>
+        </div>
+        <p class="small">เพื่อให้ F1 เกิด “ระยะกด” Δx₁ โดยสมมติ <em>Δx₁ = F1 / k</em> (เพื่อการสาธิตเท่านั้น — ของไหลจริงไม่อัดตัว ระยะขึ้นกับการกด ไม่ใช่แรงโดยตรง)</p>
+      </details>
+
+      <div class="eq">P = F₁/A₁ = F₂/A₂ → F₂ = F₁·(A₂/A₁)<br />อนุรักษ์ปริมาตร: A₁·Δx₁ = A₂·Δx₂ → Δx₂ = Δx₁·(A₁/A₂)</div>
+    </section>
+
+    <section class="card" id="readouts">
+      <div class="grid2">
+        <div>
+          <div class="small">ความดัน (โดยประมาณ)</div>
+          <div><strong id="po">—</strong> <span class="small">kPa</span></div>
+        </div>
+        <div>
+          <div class="small">แรงฝั่งใหญ่ F₂</div>
+          <div><strong id="f2o">—</strong> <span class="small">N</span></div>
+        </div>
+        <div>
+          <div class="small">Δx₁ (เล็ก ลง)</div>
+          <div><strong id="dx1o">—</strong> <span class="small">cm</span></div>
+        </div>
+        <div>
+          <div class="small">Δx₂ (ใหญ่ ขึ้น)</div>
+          <div><strong id="dx2o">—</strong> <span class="small">cm</span></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid2">
+      <button class="btn secondary" id="resetBtn">รีเซ็ตมุมมอง</button>
+      <button class="btn" id="exportBtn">Export GLB สำหรับ MyWebAR</button>
+    </div>
+
+    <p class="small" style="margin-top:10px">ไฟล์ GLB จะมีโหนดสำคัญ: <code>small_piston</code>, <code>large_piston</code>, <code>fluid_small</code>, <code>fluid_large</code>, <code>tube</code> — ใช้อ้างอิงใน MyWebAR PRO เพื่อทำสคริปต์ควบคุมได้</p>
+  </aside>
+</div>
+
+<script>
+  // Single-file simulator with automatic 3D -> 2D fallback
+  (async () => {
+    // ===== DOM =====
+    const canvas = document.getElementById('c');
+    const svg2d  = document.getElementById('s2d');
+    const f1El = document.getElementById('f1');
+    const a1El = document.getElementById('a1');
+    const a2El = document.getElementById('a2');
+    const kEl  = document.getElementById('k');
+    const f1o = document.getElementById('f1o');
+    const a1o = document.getElementById('a1o');
+    const a2o = document.getElementById('a2o');
+    const ko  = document.getElementById('ko');
+    const po  = document.getElementById('po');
+    const f2o = document.getElementById('f2o');
+    const dx1o= document.getElementById('dx1o');
+    const dx2o= document.getElementById('dx2o');
+    const resetBtn = document.getElementById('resetBtn');
+    const exportBtn= document.getElementById('exportBtn');
+
+    const state = {
+      F1: Number(f1El.value),
+      A1: Number(a1El.value),
+      A2: Number(a2El.value),
+      k:  Number(kEl.value),
+      mode: 'auto', // '3d' or '2d'
+    };
+
+    const areaToRadius = (Acm2) => Math.sqrt(Math.max(Acm2, 0.0001) / Math.PI);
+
+    // ===== Common compute & UI readouts =====
+    function compute() {
+      const {F1, A1, A2, k} = state;
+      const PkPa = (A1 > 0) ? (F1 / A1) * 10 : 0; // N/cm^2 -> kPa
+      const dx1 = F1 / Math.max(k, 0.0001);
+      const dx2 = dx1 * (A1 / Math.max(A2, 0.0001));
+      const F2 = F1 * (A2 / Math.max(A1, 0.0001));
+
+      // UI
+      f1o.textContent = `${F1.toFixed(0)} N`;
+      a1o.textContent = `${A1.toFixed(1)} cm²`;
+      a2o.textContent = `${A2.toFixed(1)} cm²`;
+      ko.textContent  = `${k.toFixed(0)} N/cm`;
+      po.textContent  = PkPa.toFixed(1);
+      f2o.textContent = F2.toFixed(1);
+      dx1o.textContent= dx1.toFixed(2);
+      dx2o.textContent= dx2.toFixed(2);
+
+      return {PkPa, dx1, dx2, F2};
+    }
+
+    function onChange() {
+      state.F1 = Number(f1El.value);
+      state.A1 = Number(a1El.value);
+      state.A2 = Number(a2El.value);
+      state.k  = Number(kEl.value);
+      compute();
+      if (state.mode === '3d') update3D(); else update2D();
+    }
+    [f1El, a1El, a2El, kEl].forEach(el => el.addEventListener('input', onChange));
+
+    // ===== Try 3D first via dynamic import =====
+    let THREE, OrbitControls, GLTFExporter;
+    async function tryLoadThree() {
+      try {
+        const threeMod = await import('https://unpkg.com/three@0.160.0/build/three.module.js');
+        THREE = threeMod;
+        ({ OrbitControls } = await import('https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js'));
+        ({ GLTFExporter } = await import('https://unpkg.com/three@0.160.0/examples/jsm/exporters/GLTFExporter.js'));
+        return true;
+      } catch (e) {
+        console.warn('[Pascal] 3D modules blocked, switching to 2D fallback.', e);
+        return false;
+      }
+    }
+
+    // ===== 3D Mode =====
+    let renderer, scene, camera, controls;
+    let colSmall, colLarge, tube;
+    const BASE_Y = 0, COL_H_SMALL = 28, COL_H_LARGE = 28, MARGIN_TOP = 1.5, PISTON_THICK = 1.2;
+    const X_SMALL = -24, X_LARGE = 24;
+
+    function createColumn3D(prefix, xPos, matWall, matFluid, matPiston) {
+      const gCyl = new THREE.CylinderGeometry(1,1,1,48,1,true);
+      const gDisc= new THREE.CylinderGeometry(1,1,PISTON_THICK,48);
+      const group = new THREE.Group(); group.position.set(xPos, BASE_Y, 0);
+      const wall = new THREE.Mesh(gCyl, matWall); wall.name = `${prefix}_wall`; group.add(wall);
+      const fluid = new THREE.Mesh(gCyl, matFluid.clone()); fluid.name = prefix==='small'?'fluid_small':'fluid_large'; group.add(fluid);
+      const piston= new THREE.Mesh(gDisc, matPiston); piston.name = prefix==='small'?'small_piston':'large_piston'; group.add(piston);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.2,0.4,48), new THREE.MeshStandardMaterial({color:0x0b1222})); group.add(base);
+      scene.add(group);
+      return { group, wall, fluid, piston };
+    }
+
+    function layout3D() {
+      const r1 = areaToRadius(state.A1); const r2 = areaToRadius(state.A2);
+      const rim1 = r1 + 0.6, rim2 = r2 + 0.6;
+      colSmall.wall.scale.set(rim1, COL_H_SMALL, rim1);
+      colSmall.wall.position.y = BASE_Y + COL_H_SMALL/2;
+      colLarge.wall.scale.set(rim2, COL_H_LARGE, rim2);
+      colLarge.wall.position.y = BASE_Y + COL_H_LARGE/2;
+      const yTop1 = BASE_Y + COL_H_SMALL - MARGIN_TOP - PISTON_THICK/2;
+      const yTop2 = BASE_Y + COL_H_LARGE - MARGIN_TOP - PISTON_THICK/2;
+      colSmall.piston.scale.set(r1,1,r1); colLarge.piston.scale.set(r2,1,r2);
+      colSmall.piston.position.y = yTop1; colLarge.piston.position.y = yTop2;
+      const h1 = Math.max(yTop1-BASE_Y-0.2,0.4), h2 = Math.max(yTop2-BASE_Y-0.2,0.4);
+      colSmall.fluid.scale.set(r1*0.98,h1,r1*0.98); colSmall.fluid.position.y = BASE_Y + h1/2;
+      colLarge.fluid.scale.set(r2*0.98,h2,r2*0.98); colLarge.fluid.position.y = BASE_Y + h2/2;
+    }
+
+    function update3D() {
+      // apply displacement limits similar to original
+      const A1 = state.A1, A2 = state.A2; const F1 = state.F1; const k = state.k;
+      const yTop1 = BASE_Y + COL_H_SMALL - MARGIN_TOP - PISTON_THICK/2;
+      const yTop2 = BASE_Y + COL_H_LARGE - MARGIN_TOP - PISTON_THICK/2;
+      const ratio = A2/Math.max(A1,0.0001);
+      const maxUp2 = (yTop2 - (BASE_Y + 3.0));
+      const dx1_cap = maxUp2 * ratio;
+      const dx1 = Math.min(F1/Math.max(k,0.0001), dx1_cap);
+      const dx2 = dx1 * (A1/Math.max(A2,0.0001));
+      colSmall.piston.position.y = yTop1 - dx1;
+      colLarge.piston.position.y = yTop2 + dx2;
+      const h1 = Math.max(colSmall.piston.position.y-BASE_Y-0.3,0.4);
+      const h2 = Math.max(colLarge.piston.position.y-BASE_Y-0.3,0.4);
+      const r1 = areaToRadius(A1), r2 = areaToRadius(A2);
+      colSmall.fluid.scale.set(r1*0.98,h1,r1*0.98); colSmall.fluid.position.y = BASE_Y + h1/2;
+      colLarge.fluid.scale.set(r2*0.98,h2,r2*0.98); colLarge.fluid.position.y = BASE_Y + h2/2;
+    }
+
+    function init3D() {
+      state.mode = '3d';
+      canvas.style.display = 'block'; svg2d.style.display = 'none';
+      renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+      renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(45, 2, 0.1, 2000);
+      camera.position.set(85,55,100);
+      controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0,18,0); controls.enableDamping=true;
+      scene.add(new THREE.HemisphereLight(0xffffff,0x223344,0.8));
+      const dir = new THREE.DirectionalLight(0xffffff,1.0); dir.position.set(60,100,40); scene.add(dir);
+      const matWall = new THREE.MeshPhysicalMaterial({color:0xffffff, metalness:0, roughness:0.2, transmission:0.8, transparent:true, opacity:0.4, thickness:0.4});
+      const matFluidSmall = new THREE.MeshStandardMaterial({color:0x44c7ff, transparent:true, opacity:0.75});
+      const matFluidLarge = new THREE.MeshStandardMaterial({color:0x34d399, transparent:true, opacity:0.75});
+      const matPiston = new THREE.MeshStandardMaterial({color:0xb0b8c6, metalness:0.3, roughness:0.5});
+      colSmall = createColumn3D('small', X_SMALL, matWall, matFluidSmall, matPiston);
+      colLarge = createColumn3D('large', X_LARGE, matWall, matFluidLarge, matPiston);
+      tube = new THREE.Mesh(new THREE.TorusGeometry(22,0.8,16,100,Math.PI), new THREE.MeshStandardMaterial({color:0x8b5cf6, metalness:0.2, roughness:0.6}));
+      tube.rotation.set(Math.PI/2,0,0); tube.position.set(0, BASE_Y+1.2, 0); tube.name='tube'; scene.add(tube);
+      layout3D(); compute(); update3D();
+      function resize() {
+        const w = canvas.clientWidth, h = canvas.clientHeight; const need = canvas.width!==w || canvas.height!==h;
+        if (need) { renderer.setSize(w,h,false); camera.aspect = w/h; camera.updateProjectionMatrix(); }
+      }
+      function tick(){ resize(); controls.update(); renderer.render(scene,camera); requestAnimationFrame(tick); }
+      tick();
+
+      resetBtn.onclick = () => { camera.position.set(85,55,100); controls.target.set(0,18,0); controls.update(); };
+      exportBtn.onclick = () => {
+        const pack = new THREE.Group(); pack.name='pascal_rig';
+        [colSmall.group, colLarge.group, tube].forEach(node => {
+          const clone = node.clone(true); clone.traverse(n=>{ n.updateWorldMatrix(true,false); const m=new THREE.Matrix4(); m.copy(n.matrixWorld); n.matrix.copy(m); n.matrix.decompose(n.position,n.quaternion,n.scale); });
+          pack.add(clone);
+        });
+        const exporter = new GLTFExporter();
+        exporter.parse(pack,(bin)=>{ const blob=new Blob([bin],{type:'model/gltf-binary'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`Pascal_AR_${Date.now()}.glb`; document.body.appendChild(a); a.click(); URL.revokeObjectURL(a.href); a.remove(); },{binary:true, onlyVisible:true});
+      };
+    }
+
+    // ===== 2D Fallback =====
+    let sElems = {};
+    function init2D() {
+      state.mode = '2d';
+      canvas.style.display = 'none'; svg2d.style.display = 'block';
+      // build simple cylinders using rects
+      svg2d.innerHTML = '';
+      const NS = 'http://www.w3.org/2000/svg';
+      function R(x,y,w,h,cls){ const r=document.createElementNS(NS,'rect'); r.setAttribute('x',x); r.setAttribute('y',y); r.setAttribute('width',w); r.setAttribute('height',h); r.setAttribute('rx',14); r.setAttribute('fill',cls); svg2d.appendChild(r); return r; }
+      function Line(x1,y1,x2,y2,st){ const l=document.createElementNS(NS,'line'); l.setAttribute('x1',x1); l.setAttribute('y1',y1); l.setAttribute('x2',x2); l.setAttribute('y2',y2); l.setAttribute('stroke',st||'#8b5cf6'); l.setAttribute('stroke-width','10'); svg2d.appendChild(l); return l; }
+
+      // positions
+      const leftX=220, rightX=560, baseY=460, colW=120, colH=320;
+      sElems.wallL = R(leftX, baseY-colH, colW, colH, 'rgba(255,255,255,0.12)');
+      sElems.wallR = R(rightX, baseY-colH, colW, colH, 'rgba(255,255,255,0.12)');
+      sElems.fluidL= R(leftX+8, baseY-80, colW-16, 80, 'rgba(68,199,255,0.75)');
+      sElems.fluidR= R(rightX+8, baseY-80, colW-16, 80, 'rgba(52,211,153,0.75)');
+      sElems.pisL  = R(leftX+10, baseY-colH+6, colW-20, 18, '#b0b8c6');
+      sElems.pisR  = R(rightX+10, baseY-colH+6, colW-20, 18, '#b0b8c6');
+      sElems.tube  = Line(leftX+colW, baseY-40, rightX, baseY-40);
+
+      compute(); update2D();
+
+      resetBtn.onclick = () => { /* no-op for 2D */ };
+      exportBtn.onclick = () => {
+        alert('โหมดพรีวิวกำลังใช้ 2D fallback
+การส่งออก GLB ต้องเปิดไฟล์นี้ในเบราว์เซอร์ (นอกแคนวาส) เพื่อโหลดโมดูล 3D');
+      };
+    }
+
+    function update2D() {
+      const leftX=220, rightX=560, baseY=460, colW=120, colH=320;
+      const r1 = areaToRadius(state.A1), r2 = areaToRadius(state.A2);
+      const topL = baseY - colH + 24; // usable top area
+      const topR = baseY - colH + 24;
+      const dx1 = state.F1/Math.max(state.k,0.0001);
+      const dx2 = dx1 * (state.A1/Math.max(state.A2,0.0001));
+
+      // Pistons: L goes down, R goes up
+      const yPisL = Math.min(topL + 200, topL + dx1*3); // scale for visibility
+      const yPisR = Math.max(topR - 10, topR - dx2*3);
+      sElems.pisL.setAttribute('y', yPisL);
+      sElems.pisR.setAttribute('y', yPisR);
+
+      // Fluids follow pistons undersides
+      const hL = Math.max(baseY - (yPisL+18), 10);
+      const hR = Math.max(baseY - (yPisR+18), 10);
+      sElems.fluidL.setAttribute('y', baseY - hL);
+      sElems.fluidL.setAttribute('height', hL);
+      sElems.fluidR.setAttribute('y', baseY - hR);
+      sElems.fluidR.setAttribute('height', hR);
+    }
+
+    // Boot
+    if (await tryLoadThree()) {
+      try { init3D(); } catch (e) { console.warn('3D init error, fallback to 2D', e); init2D(); }
+    } else { init2D(); }
+
+    // initial compute values for readouts
+    compute();
+
+    // Force buttons (let user choose rendering mode)
+    const btn2d = document.getElementById('force2dBtn');
+    const btn3d = document.getElementById('force3dBtn');
+    if (btn2d && btn3d) {
+      btn2d.onclick = () => { try { init2D(); compute(); update2D(); } catch(e) { console.warn('2D init error', e); } };
+      btn3d.onclick = async () => {
+        try {
+          if (!THREE) { const ok = await tryLoadThree(); if (!ok) { alert('โหลดไลบรารี 3D ไม่ได้ — ใช้ 2D ต่อ'); return; } }
+          init3D(); compute(); update3D();
+        } catch (e) { console.warn('3D init error', e); alert('เริ่ม 3D ไม่สำเร็จ — ใช้ 2D ต่อ'); }
+      };
+    }
+  })();
+</script>
+</body>
+</html>
